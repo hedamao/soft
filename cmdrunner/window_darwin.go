@@ -18,7 +18,8 @@ void setWindowLevelAlwaysOnTop(void* nsWindowPtr) {
     [window setLevel:NSScreenSaverWindowLevel];
     
     // 设置窗口行为：可以加入所有空间，固定位置，辅助全屏
-    NSWindowCollectionBehavior behavior = 
+    NSWindowCollectionBehavior behavior =
+        [window collectionBehavior] |
         NSWindowCollectionBehaviorCanJoinAllSpaces |
         NSWindowCollectionBehaviorStationary |
         NSWindowCollectionBehaviorFullScreenAuxiliary |
@@ -37,17 +38,10 @@ void setWindowLevelAlwaysOnTop(void* nsWindowPtr) {
     [window orderFrontRegardless];
 }
 
-// 获取 NSWindow 指针（通过遍历查找）
-void* getMainWindow() {
-    NSArray* windows = [[NSApplication sharedApplication] windows];
-    if (windows.count > 0) {
-        return [windows lastObject];
-    }
-    return NULL;
-}
 */
 import "C"
 import (
+	"fyne.io/fyne/v2/driver"
 	"time"
 	"unsafe"
 
@@ -56,14 +50,22 @@ import (
 
 // applyMacOSWindowSettings 应用 macOS 特定的窗口设置
 func applyMacOSWindowSettings(window fyne.Window) {
+	nativeWin, ok := window.(driver.NativeWindow)
+	if !ok {
+		return
+	}
+
 	go func() {
 		// 等待窗口完全创建
 		time.Sleep(800 * time.Millisecond)
-		
-		// 获取窗口指针并设置层级
-		nsWindow := C.getMainWindow()
-		if nsWindow != nil {
-			C.setWindowLevelAlwaysOnTop(unsafe.Pointer(nsWindow))
-		}
+
+		nativeWin.RunNative(func(context any) {
+			macCtx, ok := context.(driver.MacWindowContext)
+			if !ok || macCtx.NSWindow == 0 {
+				return
+			}
+
+			C.setWindowLevelAlwaysOnTop(unsafe.Pointer(macCtx.NSWindow))
+		})
 	}()
 }

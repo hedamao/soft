@@ -282,7 +282,6 @@ func (cr *cmdRunner) createBgColorBtn(name string, c color.Color) *widget.Button
 		rgba := color.RGBA{R: c.(color.RGBA).R, G: c.(color.RGBA).G, B: c.(color.RGBA).B, A: uint8(cr.config.opacity * 255)}
 		cr.bgRect.FillColor = rgba
 		cr.bgRect.Refresh()
-		cr.config.output = ""
 	})
 	return btn
 }
@@ -332,11 +331,7 @@ func (cr *cmdRunner) appendOutput(text string) {
 	cr.mu.Lock()
 	defer cr.mu.Unlock()
 	cr.config.output += text
-	// 线程安全更新UI
-	cr.app.Driver().CanvasForObject(cr.outputText).Focus(cr.outputText)
 	cr.outputText.SetText(cr.config.output)
-	// 滚动到底部
-	cr.outputText.CursorRow = len(strings.Split(cr.config.output, "\n"))
 }
 
 func (cr *cmdRunner) startLoop(cmd string) {
@@ -381,12 +376,25 @@ func (cr *cmdRunner) stopLoop() {
 func runCommand(cmd string) string {
 	var stdout, stderr bytes.Buffer
 
-	shell := os.Getenv("SHELL")
+	shell := strings.TrimSpace(os.Getenv("SHELL"))
 	if shell == "" {
-		if runtime.GOOS == "windows" {
+		switch runtime.GOOS {
+		case "windows":
 			shell = "cmd"
-		} else {
+		case "darwin":
+			shell = "/bin/zsh"
+		default:
 			shell = "/bin/bash"
+		}
+	}
+
+	if runtime.GOOS != "windows" {
+		if _, err := exec.LookPath(shell); err != nil {
+			if runtime.GOOS == "darwin" {
+				shell = "/bin/zsh"
+			} else {
+				shell = "/bin/sh"
+			}
 		}
 	}
 
